@@ -1,0 +1,1369 @@
+<!doctype html>
+<!--
+  Макет главной: лист карты. Откройте файл в браузере — карта работает на
+  примерных arrêtés (accueil-data.js). Контуры коммун на уровне департамента
+  читаются из apps/web/public/geo/ и видны, только когда репозиторий отдан
+  по HTTP (например `npx serve` из корня): из файла fetch запрещён.
+  Переключатель «Rendu de la carte» под листом — инструмент макета, в продукт
+  не входит: лист следует теме.
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accueil — carte Mon Sinistre</title>
+<style>
+@font-face { font-family: 'Newsreader'; src: url(../../apps/web/src/app/fonts/Newsreader-variable.woff2) format('woff2'); font-weight: 200 800; font-display: swap; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+
+  /* Layout: one column — site header, title, subscription row, then the map sheet (map + side list). */
+  @font-face {
+    font-family: "Luciole";
+    src: url(../../apps/web/src/app/fonts/Luciole-Regular.woff2) format("woff2");
+    font-weight: 400;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "Luciole";
+    src: url(../../apps/web/src/app/fonts/Luciole-Bold.woff2) format("woff2");
+    font-weight: 700;
+    font-display: swap;
+  }
+  :root {
+    --ground: #e6e4e0;
+    --on-ground: #4a3426;
+    --on-ground-2: #7a5f50;
+    --rule: #d2c8bf;
+    --papier: #f5f3ef;
+    --encre: #4a3426;
+    --cta-bg: #1f4e5f;
+    --cta-fg: #f5f3ef;
+    --link: #1f4e5f;
+    --text: "Luciole", Verdana, Helvetica, sans-serif;
+    --display: "Newsreader", Georgia, serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #1e1917;
+      --on-ground: #efe6d9;
+      --on-ground-2: #c4b4a3;
+      --rule: #55483f;
+      --papier: #f5f3ef;
+      --encre: #4a3426;
+      --cta-bg: #f5f3ef;
+      --cta-fg: #4a3426;
+      --link: #efe6d9;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #1e1917;
+    --on-ground: #efe6d9;
+    --on-ground-2: #c4b4a3;
+    --rule: #55483f;
+    --papier: #f5f3ef;
+    --encre: #4a3426;
+    --cta-bg: #f5f3ef;
+    --cta-fg: #4a3426;
+    --link: #efe6d9;
+    color-scheme: dark;
+  }
+  body {
+    background: var(--ground);
+    color: var(--on-ground);
+    font-family: var(--text);
+    font-size: 16px;
+    line-height: 1.45;
+  }
+  .page {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding-block: 20px 48px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+  }
+  .site {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--rule);
+  }
+  a {
+    color: var(--link);
+    text-underline-offset: 4px;
+  }
+  h1 {
+    margin: 0;
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: clamp(24px, 2.7vw, 32px);
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+  .top { display: flex; flex-direction: column; gap: 4px; }
+  .find { flex: 0 1 320px; min-width: 0; gap: 6px; }
+  .find > label { font-weight: 700; color: var(--s-fg); }
+  .find .field { flex: none; }
+  .find input { border-color: var(--s-fg); }
+  .pick { display: none; flex-direction: column; gap: 6px; flex: 1 1 140px; min-width: 0; }
+  .pick label { font-weight: 700; font-size: 15px; }
+  .pick select { font: inherit; color: #4a3426; background: #f5f3ef; border: 1.5px solid var(--s-fg); border-radius: 4px; min-height: 48px; padding: 0 10px; width: 100%; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+  .filters { display: flex; gap: 10px 20px; flex-wrap: wrap; align-items: center; }
+  .risks.period { gap: 0; flex-wrap: nowrap; }
+  .risks.period button { padding: 4px 14px; border-radius: 0; margin-left: -1px; }
+  .risks.period button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+  .risks.period button:last-child { border-radius: 0 4px 4px 0; }
+  .risks.period button[aria-pressed="true"] { position: relative; }
+  .answer .sub { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+  .answer .sub label { font-weight: 700; font-size: 15px; }
+  .answer .sub input { font: inherit; color: #4a3426; background: #fff; border: 1.5px solid #4a3426; border-radius: 4px; min-height: 44px; padding: 0 10px; width: 100%; box-sizing: border-box; }
+  .answer .sub p { font-size: 13px; color: #7a5f50; }
+  .lead {
+    margin: 8px 0 0;
+    font-size: 18px;
+    color: var(--on-ground-2);
+    max-width: 60ch;
+    text-wrap: pretty;
+  }
+  form {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  form h2 {
+    margin: 0;
+    font-size: 19px;
+  }
+  .row {
+    display: flex;
+    gap: 14px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+  .field label {
+    font-weight: 700;
+  }
+  .field input {
+    font: inherit;
+    color: var(--encre);
+    background: var(--papier);
+    border: 1.5px solid var(--on-ground);
+    border-radius: 4px;
+    min-height: 48px;
+    padding: 0 12px;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .cta {
+    font: inherit;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--cta-fg);
+    background: var(--cta-bg);
+    border: 0;
+    border-radius: 4px;
+    min-height: 48px;
+    padding: 0 22px;
+    cursor: pointer;
+    flex: 0 0 auto;
+  }
+  .field { position: relative; }
+  .suggest { position: absolute; z-index: 5; top: 100%; left: 0; right: 0; margin: 4px 0 0; padding: 4px 0; list-style: none; background: #f5f3ef; color: #4a3426; border: 1.5px solid #4a3426; border-radius: 4px; box-shadow: 0 3px 0 -1.5px #f5f3ef, 0 4.5px 0 0 #4a3426; }
+  .suggest button { font: inherit; width: 100%; min-height: 44px; padding: 6px 12px; text-align: left; background: none; border: 0; color: #1f4e5f; cursor: pointer; }
+  .suggest button:hover, .suggest button:focus-visible { background: #e6e4e0; outline: none; }
+  .suggest button span { color: #7a5f50; }
+  .suggest .none { padding: 10px 12px; color: #7a5f50; }
+  .risks { display: flex; gap: 8px; flex-wrap: wrap; }
+  .risks button { font: inherit; font-size: 15px; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 12px 4px 8px; border-radius: 4px; cursor: pointer; background: none; color: var(--s-fg); border: 1px solid var(--s-rule); }
+  .risks button[aria-pressed="true"] { background: #f5f3ef; color: #4a3426; border-color: #f5f3ef; font-weight: 700; box-shadow: 0 0 0 1.5px #4a3426 inset; }
+  .plaque { position: relative; display: inline-block; flex: none; transform: rotate(-3deg); }
+  .plaque i { position: absolute; inset: 7% 0 0 7%; border-radius: 16%; }
+  .plaque b { position: absolute; inset: 0 7% 7% 0; border-radius: 16%; border: 1.5px solid #4a3426; }
+  .risks button[aria-pressed="false"] .plaque b { border-color: var(--s-fg); }
+  .plaque svg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+  .answer .what { display: flex; gap: 12px; align-items: center; font-size: 15px; line-height: 1.35; }
+  .answer p.due b { color: #a8321f; }
+  .chips {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: 24px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--papier);
+    color: var(--encre);
+    border: 1px solid var(--encre);
+    border-radius: 4px;
+    padding: 5px 4px 5px 10px;
+  }
+  .chip button {
+    font: inherit;
+    background: none;
+    border: 0;
+    color: var(--encre);
+    cursor: pointer;
+    padding: 2px 6px;
+  }
+  .note {
+    margin: 0;
+    font-size: 14px;
+    color: var(--on-ground-2);
+  }
+  button:focus-visible,
+  input:focus-visible,
+  a:focus-visible {
+    outline: 3px solid var(--on-ground);
+    outline-offset: 2px;
+  }
+
+  /* The sheet carries its own palette: it is one object, the same in both page themes. */
+  .sheet {
+    --s-bg: #241c18;
+    --s-fg: #efe6d9;
+    --s-fg2: #c4b4a3;
+    --s-rule: rgba(239, 230, 217, 0.22);
+    --s-hot: #ee5a3d;
+    --s-old: #8fc0cf;
+    --s-link: #efe6d9;
+    --s-on: #efe6d9;
+    background: var(--s-bg);
+    color: var(--s-fg);
+    border-radius: 8px;
+    padding: 20px 24px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    box-shadow: 0 2px 10px rgba(30, 25, 23, 0.25);
+  }
+  .sheet[data-scheme="papier"] {
+    --s-bg: #f5f3ef;
+    --s-fg: #4a3426;
+    --s-fg2: #7a5f50;
+    --s-rule: #d2c8bf;
+    --s-hot: #a8321f;
+    --s-old: #1f4e5f;
+    --s-link: #1f4e5f;
+    --s-on: #1f4e5f;
+    box-shadow: 0 2px 6px rgba(74, 52, 38, 0.14);
+    border: 1px solid #d2c8bf;
+  }
+  .sheet button:focus-visible {
+    outline-color: var(--s-fg);
+  }
+  .bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 8px 20px;
+    flex-wrap: wrap;
+  }
+  .crumbs {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+    font-weight: 700;
+    min-height: 44px;
+  }
+  .crumbs button {
+    font: inherit;
+    font-weight: 400;
+    color: var(--s-link);
+    background: none;
+    border: 0;
+    padding: 8px 2px;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .seg {
+    display: flex;
+    gap: 2px;
+  }
+  .seg button {
+    font: inherit;
+    color: var(--s-link);
+    background: none;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    padding: 10px 8px;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .seg button[aria-pressed="true"] {
+    color: var(--s-fg);
+    font-weight: 700;
+    text-decoration: none;
+    border-bottom-color: var(--s-on);
+  }
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 290px;
+    gap: 28px;
+    align-items: start;
+  }
+  .mapwrap {
+    position: relative;
+    aspect-ratio: 2000/1853;
+    max-width: 100%;
+  }
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .tip {
+    position: absolute;
+    pointer-events: none;
+    background: #f5f3ef;
+    color: #4a3426;
+    border: 1.5px solid #4a3426;
+    border-radius: 4px;
+    padding: 5px 9px;
+    font-size: 14px;
+    line-height: 1.3;
+    white-space: nowrap;
+    transform: translate(-50%, -135%);
+    box-shadow: 0 2px 0 #4a3426;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .count {
+    margin: 0;
+    color: var(--s-fg2);
+  }
+  .count b {
+    color: var(--s-fg);
+    font-family: var(--display);
+    font-size: 44px;
+    line-height: 1;
+    display: block;
+    font-variant-numeric: tabular-nums;
+  }
+  .legend {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.8;
+    color: var(--s-fg);
+  }
+  .legend i {
+    display: inline-block;
+    border-radius: 50%;
+    margin-right: 7px;
+    vertical-align: -1px;
+  }
+  .list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 440px;
+    overflow: auto;
+  }
+  .list button {
+    font: inherit;
+    color: var(--s-link);
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--s-rule);
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 2px;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    align-items: baseline;
+    text-align: left;
+    cursor: pointer;
+  }
+  .list button span {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .list button b {
+    color: var(--s-fg);
+    font-variant-numeric: tabular-nums;
+  }
+  .list button:hover span,
+  .list button.on span {
+    text-decoration-thickness: 3px;
+  }
+  .answer {
+    background: #f5f3ef;
+    color: #4a3426;
+    border-radius: 6px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border: 1.5px solid #4a3426;
+    box-shadow:
+      0 3px 0 -1.5px #f5f3ef,
+      0 4.5px 0 0 #4a3426;
+  }
+  .answer h3 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .answer p {
+    margin: 0;
+    font-size: 15px;
+  }
+  .answer .acts {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .answer button {
+    font: inherit;
+    font-weight: 700;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    border: 1.5px solid #1f4e5f;
+    background: #f5f3ef;
+    color: #1f4e5f;
+  }
+  .answer button.main {
+    background: #1f4e5f;
+    color: #f5f3ef;
+  }
+  .answer button:focus-visible {
+    outline-color: #4a3426;
+  }
+  .proto {
+    display: flex;
+    gap: 10px 16px;
+    align-items: center;
+    flex-wrap: wrap;
+    font-size: 14px;
+    color: var(--on-ground-2);
+    border-top: 1px dashed var(--rule);
+    padding-top: 14px;
+  }
+  .proto .seg button {
+    color: var(--link);
+    padding: 6px 8px;
+  }
+  .proto .seg button[aria-pressed="true"] {
+    color: var(--on-ground);
+    border-bottom-color: var(--on-ground);
+  }
+  @media (max-width: 820px) {
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .sheet {
+      padding: 16px;
+    }
+    .list {
+      max-height: none;
+    }
+  }
+  @media (max-width: 640px) {
+    .filters .risks { display: none; }
+    .pick { display: flex; }
+    .find { flex: 1 1 100%; }
+    .bar { align-items: stretch; flex-direction: column; }
+  }
+</style>
+
+</head>
+<body>
+<div class="page">
+  <div class="site"><b>Mon Sinistre</b><a href="#">Se connecter</a></div>
+  <div class="top">
+    <div>
+      <h1>Après une catastrophe naturelle, chaque jour compte</h1>
+      <p class="lead">
+        Voyez où l’État a reconnu la catastrophe, et soyez prévenu·e pour votre
+        commune.
+      </p>
+    </div>
+  </div>
+
+  <section
+    class="sheet"
+    id="sheet"
+    data-scheme="encre"
+    aria-label="Carte des communes reconnues en état de catastrophe naturelle"
+  >
+    <div class="filters">
+      <div class="risks period" role="group" aria-label="Période">
+        <button type="button" id="p-12" aria-pressed="true">12 derniers mois</button>
+        <button type="button" id="p-now" aria-pressed="false">En ce moment</button>
+      </div>
+      <div class="risks" id="risks" role="group" aria-label="Type de catastrophe"></div>
+      <div class="pick">
+        <label for="m-period">Période</label>
+        <select id="m-period">
+          <option value="12">12 derniers mois</option>
+          <option value="now">En ce moment</option>
+        </select>
+      </div>
+      <div class="pick">
+        <label for="m-risk">Catastrophe</label>
+        <select id="m-risk"></select>
+      </div>
+    </div>
+    <div class="bar">
+      <nav class="crumbs" id="crumbs" aria-label="Niveau de la carte"></nav>
+      <form id="veille" class="find">
+        <label for="f-commune">Trouver ma commune</label>
+        <div class="field">
+          <input id="f-commune" type="text" placeholder="Nom de la commune" autocomplete="off" />
+          <ul class="suggest" id="suggest" hidden></ul>
+        </div>
+        <p class="sr" id="form-status" role="status"></p>
+      </form>
+    </div>
+    <div class="body">
+      <div class="mapwrap" id="mapwrap">
+        <canvas
+          id="map"
+          role="img"
+          aria-label="Chaque point est une commune. Les points colorés sont les communes reconnues en état de catastrophe naturelle. La liste à côté donne les mêmes informations."
+        ></canvas>
+        <div class="tip" id="tip" hidden></div>
+      </div>
+      <div class="side">
+        <p class="count" id="count"></p>
+        <p class="legend" id="legend"></p>
+        <div id="answer" hidden></div>
+        <p
+          role="status"
+          id="level-status"
+          style="
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+          "
+        ></p>
+        <ul class="list" id="list"></ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="proto">
+    <span>Maquette · données d’exemple. Rendu de la carte :</span>
+    <div class="seg" role="group" aria-label="Rendu de la carte">
+      <button type="button" id="s-auto" aria-pressed="true">Selon le thème</button>
+      <button type="button" id="s-encre" aria-pressed="false">Encre</button>
+      <button type="button" id="s-papier" aria-pressed="false">Papier</button>
+    </div>
+    <span>Cliquez une région, puis un département, puis une commune — ou tapez un nom dans « Votre commune ».</span>
+  </div>
+</div>
+
+<script src="accueil-data.js"></script>
+<script>
+const D = window.ACCUEIL_DATA;
+const N = D.x.length,
+  NAMES = D.n.split("|"),
+  ST = Uint8Array.from(D.s, Number),
+  SIZE = Uint8Array.from(D.z, Number);
+const VW = 2000;
+const $ = (id) => document.getElementById(id);
+const esc = (s) =>
+  s.replace(
+    /[&<>"]/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+  );
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const fold = (s) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+const SCHEMES = {
+  encre: {
+    base: "239,230,217",
+    baseA: 0.34,
+    dimA: 0.09,
+    hoverA: 0.95,
+    line: "rgba(239,230,217,",
+    text: "#efe6d9",
+    halo: "#241c18",
+    old: "#8fc0cf",
+    hot: "#ee5a3d",
+    hotRgb: "238,90,61",
+    ring: "#241c18",
+    land: "#30261f",
+  },
+  papier: {
+    base: "74,52,38",
+    baseA: 0.5,
+    land: "#e7dfd3",
+    dimA: 0.09,
+    hoverA: 0.9,
+    line: "rgba(74,52,38,",
+    text: "#4a3426",
+    halo: "#f5f3ef",
+    old: "#1f4e5f",
+    hot: "#a8321f",
+    hotRgb: "168,50,31",
+    ring: "#f5f3ef",
+  },
+};
+let scheme = "encre",
+  onlyNow = false;
+let level = { type: "france" },
+  hover = -1,
+  selected = -1;
+
+const boxes = (key, n) => {
+  const b = Array.from({ length: n }, () => [1e9, 1e9, -1e9, -1e9]);
+  for (let i = 0; i < N; i++) {
+    const q = b[key[i]];
+    q[0] = Math.min(q[0], D.x[i]);
+    q[1] = Math.min(q[1], D.y[i]);
+    q[2] = Math.max(q[2], D.x[i]);
+    q[3] = Math.max(q[3], D.y[i]);
+  }
+  return b;
+};
+const regBox = boxes(D.r, D.regs.length),
+  depBox = boxes(D.d, D.deps.length);
+const depReg = new Int16Array(D.deps.length);
+for (let i = 0; i < N; i++) depReg[D.d[i]] = D.r[i];
+// The three risks the example data carries; the icons and their colours are
+// the accepted set (tour 17d).
+const RISKS = [
+  { label: "Inondation et coulées de boue", short: "Inondation", c: "#32527c", f: "M2 16.5c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5V22H2z", s: "M4 11.5 12 4.5l8 7M6.5 9.5V14M17.5 9.5V14M2 16.5c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5M2 20.5c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5" },
+  { label: "Sécheresse et réhydratation des sols", short: "Sécheresse", c: "#9a7432", f: "M2 15h20v7H2zM9 7.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0z", s: "M9 7.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0zM12 1.5V3M5.5 7.5H7M17 7.5h1.5M7.6 3.1l1 1M16.4 3.1l-1 1M2 15h20M6 15l1.8 2.8L6.5 21M13 15l-1 2.6 2 1.4-.6 2M18.5 15l1.6 2.6" },
+  { label: "Séisme", short: "Séisme", c: "#8a553a", f: "M4 11l8-7 8 7v10H4z", s: "M2.5 12.3 12 4l9.5 8.3M4.5 10.5V21h15V10.5M12.5 4.5l-1.6 4 2.6 3-2.2 4 1.6 3-1 2.5" },
+];
+const plaque = (r, size) =>
+  `<span class="plaque" aria-hidden="true" style="width:${size}px;height:${size}px"><i style="background:${r.c}"></i><b></b><svg viewBox="0 0 24 24" width="${size * 0.56}" height="${size * 0.56}"><path d="${r.f}" style="fill:#f5f3ef;fill-opacity:.28"></path><path d="${r.s}" style="fill:none;stroke:#f5f3ef;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"></path></svg></span>`;
+const TODAY = "2026-11-29";
+const dateFr = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+const daysBetween = (a, b) => Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 86400000);
+const riskOf = (i) => (D.e[i] < 0 ? -1 : D.ev[D.e[i]][0]);
+let risk = -1;
+const active = (i) => (onlyNow ? ST[i] === 2 : ST[i] > 0) && (risk < 0 || riskOf(i) === risk);
+const tally = (key, n) => {
+  const t = new Int32Array(n);
+  for (let i = 0; i < N; i++) if (active(i)) t[key[i]]++;
+  return t;
+};
+const inFocus = (i) =>
+  level.type === "france" ||
+  (level.type === "region" ? D.r[i] === level.id : D.d[i] === level.id);
+
+// nearest point
+const CELL = 16,
+  grid = new Map();
+for (let i = 0; i < N; i++) {
+  const k = ((D.x[i] / CELL) | 0) * 4096 + ((D.y[i] / CELL) | 0);
+  if (!grid.has(k)) grid.set(k, []);
+  grid.get(k).push(i);
+}
+function nearest(mx, my, radius) {
+  let best = -1,
+    bd = radius * radius;
+  for (let c = ((mx - radius) / CELL) | 0; (c <= (mx + radius) / CELL) | 0; c++)
+    for (
+      let r = ((my - radius) / CELL) | 0;
+      (r <= (my + radius) / CELL) | 0;
+      r++
+    ) {
+      const cell = grid.get(c * 4096 + r);
+      if (!cell) continue;
+      for (const i of cell) {
+        if (!inFocus(i)) continue;
+        const d = (D.x[i] - mx) ** 2 + (D.y[i] - my) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      }
+    }
+  return best;
+}
+
+// commune contours of one département, fetched when the map gets there
+const contours = new Map();
+// The real contours, as the application will read them. A page opened from a
+// file cannot fetch: the département then stays a cloud of points.
+const INDEX = new Map(D.code.map((code, i) => [code, i]));
+function loadContours(dep) {
+  if (contours.has(dep)) return;
+  contours.set(dep, null);
+  fetch(`../../apps/web/public/geo/departement-${D.deps[dep][0]}.json`)
+    .then((r) => r.json())
+    .then((items) => {
+      contours.set(dep, items.map(({ code, rings }) => [INDEX.get(code), ringsPath(rings)]));
+      shownAt = performance.now();
+    })
+    .catch(() => contours.delete(dep));
+}
+let shownAt = 0;
+const ringsPath = (rings) => {
+  const p = new Path2D();
+  for (const ring of rings) {
+    p.moveTo(ring[0] / 10, ring[1] / 10);
+    for (let k = 2; k < ring.length; k += 2) p.lineTo(ring[k] / 10, ring[k + 1] / 10);
+    p.closePath();
+  }
+  return p;
+};
+const frPath = ringsPath(D.fr);
+const depPaths = D.out.map(ringsPath);
+
+// view
+const canvas = $("map"),
+  ctx = canvas.getContext("2d");
+let W = 0,
+  H = 0,
+  dpr = 1,
+  k0 = 1;
+let view = { x: 0, y: 0, k: 1 },
+  from = null,
+  to = null,
+  t0 = 0;
+const DUR = reduced ? 0 : 750;
+function fit(box) {
+  const w = Math.max(box[2] - box[0], 30),
+    h = Math.max(box[3] - box[1], 30),
+    k = Math.min(W / (w * 1.18), H / (h * 1.18));
+  return {
+    k,
+    x: (box[0] + box[2]) / 2 - W / (2 * k),
+    y: (box[1] + box[3]) / 2 - H / (2 * k),
+  };
+}
+const target = () =>
+  level.type === "france"
+    ? { x: 0, y: 0, k: k0 }
+    : fit(level.type === "region" ? regBox[level.id] : depBox[level.id]);
+function resize() {
+  const r = $("mapwrap").getBoundingClientRect();
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = r.width;
+  H = r.height;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  k0 = W / VW;
+  view = target();
+  from = to = null;
+}
+
+const jx = new Float32Array(N),
+  jy = new Float32Array(N),
+  delay = new Float32Array(N);
+for (let i = 0; i < N; i++) {
+  const a = (i * 2.399963) % 6.2832,
+    d = 120 + ((i * 7919) % 500);
+  jx[i] = Math.cos(a) * d;
+  jy[i] = Math.sin(a) * d;
+  delay[i] = (((i * 104729) % 1000) / 1000) * 600;
+}
+const INTRO = reduced ? 0 : 1500,
+  start = performance.now();
+const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+function hoverMatch(i) {
+  if (hover < 0) return false;
+  if (level.type === "france") return D.r[i] === D.r[hover];
+  if (level.type === "region") return D.d[i] === D.d[hover];
+  return i === hover;
+}
+
+function labels(S, zoom) {
+  // The biggest towns in view are the landmarks: a visitor finds their own
+  // commune from the town they know.
+  const want = (level.type === "france" ? 11 : level.type === "region" ? 9 : 12) * (W < 520 ? 0.5 : 1);
+  const placed = [];
+  let count = 0;
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  const put = (text, sx, sy, font, alpha, dot) => {
+    ctx.font = font;
+    const w = ctx.measureText(text).width,
+      h = 18,
+      x = sx + (dot ? 9 : -w / 2),
+      y = sy - h / 2;
+    if (x < 2 || x + w > W - 2 || y < 2 || y + h > H - 2) return false;
+    if (
+      placed.some(
+        (p) =>
+          x < p[0] + p[2] + 6 &&
+          p[0] < x + w + 6 &&
+          y < p[1] + p[3] + 2 &&
+          p[1] < y + h + 2,
+      )
+    )
+      return false;
+    placed.push([x, y, w, h]);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = S.halo;
+    ctx.lineWidth = 4;
+    ctx.strokeText(text, x, sy);
+    ctx.fillStyle = S.text;
+    ctx.fillText(text, x, sy);
+    if (dot) {
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3.2, 0, 6.2832);
+      ctx.strokeStyle = S.text;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    return true;
+  };
+  if (selected >= 0)
+    put(
+      NAMES[selected],
+      (D.x[selected] - view.x) * view.k,
+      (D.y[selected] - view.y) * view.k,
+      "700 15px 'Luciole', Verdana, sans-serif",
+      1,
+      true,
+    );
+  if (level.type === "region")
+    D.deps.forEach(([, name], id) => {
+      if (depReg[id] !== level.id) return;
+      const b = depBox[id];
+      put(
+        name.toUpperCase(),
+        ((b[0] + b[2]) / 2 - view.x) * view.k,
+        ((b[1] + b[3]) / 2 - view.y) * view.k,
+        "700 11px 'Luciole', Verdana, sans-serif",
+        0.62,
+        false,
+      );
+    });
+  for (const i of D.top) {
+    if (count >= want) break;
+    if (!inFocus(i)) continue;
+    if (
+      put(
+        NAMES[i],
+        (D.x[i] - view.x) * view.k,
+        (D.y[i] - view.y) * view.k,
+        "400 13px 'Luciole', Verdana, sans-serif",
+        0.95,
+        true,
+      )
+    )
+      count++;
+  }
+}
+
+function draw(now) {
+  if (to) {
+    const t = DUR ? Math.min(1, (now - t0) / DUR) : 1,
+      e = ease(t),
+      lk = Math.exp(Math.log(from.k) + (Math.log(to.k) - Math.log(from.k)) * e);
+    const cx =
+        from.x +
+        W / (2 * from.k) +
+        (to.x + W / (2 * to.k) - from.x - W / (2 * from.k)) * e,
+      cy =
+        from.y +
+        H / (2 * from.k) +
+        (to.y + H / (2 * to.k) - from.y - H / (2 * from.k)) * e;
+    view = { k: lk, x: cx - W / (2 * lk), y: cy - H / (2 * lk) };
+    if (t >= 1) {
+      to = from = null;
+      shownAt = now;
+    }
+  }
+  const S = SCHEMES[scheme],
+    zoom = view.k / k0,
+    intro = now - start,
+    settled = !to;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const fade = settled ? Math.min(1, (now - shownAt) / 350) : 0;
+
+  // contours, drawn in map units
+  ctx.save();
+  ctx.translate(-view.x * view.k, -view.y * view.k);
+  ctx.scale(view.k, view.k);
+  ctx.lineJoin = "round";
+  // The coast and the borders, drawn once the points have settled: without
+  // it Corsica and the islands are a handful of dots.
+  if (intro > INTRO * 0.6) {
+    // The land is one tone off the sheet, so the country is a shape before
+    // it is a cloud of points.
+    ctx.globalAlpha = Math.min(1, (intro - INTRO * 0.6) / 700);
+    ctx.fillStyle = S.land;
+    ctx.fill(frPath);
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 1.1 / view.k;
+    ctx.strokeStyle = S.line + 0.55 * Math.min(1, (intro - INTRO * 0.6) / 700) + ")";
+    ctx.stroke(frPath);
+  }
+  if (level.type === "france" && hover >= 0 && intro > INTRO) {
+    ctx.lineWidth = 1.2 / view.k;
+    ctx.strokeStyle = S.line + "0.5)";
+    D.deps.forEach((_, id) => {
+      if (depReg[id] === D.r[hover]) ctx.stroke(depPaths[id]);
+    });
+  }
+  if (level.type === "region") {
+    D.deps.forEach((_, id) => {
+      if (depReg[id] !== level.id) return;
+      const on = hover >= 0 && D.d[hover] === id;
+      if (on) {
+        ctx.fillStyle = S.line + "0.1)";
+        ctx.fill(depPaths[id]);
+      }
+      ctx.lineWidth = (on ? 2 : 1.1) / view.k;
+      ctx.strokeStyle = S.line + (on ? 0.95 : 0.5) * (settled ? 1 : 0.6) + ")";
+      ctx.stroke(depPaths[id]);
+    });
+  }
+  if (level.type === "departement") {
+    const shapes = contours.get(level.id);
+    if (shapes && fade > 0) {
+      for (const [i, path] of shapes) {
+        const st = active(i) ? ST[i] : 0;
+        if (st === 2) {
+          ctx.fillStyle = `rgba(${S.hotRgb},${0.42 * fade})`;
+          ctx.fill(path);
+        } else if (st === 1) {
+          ctx.fillStyle = S.line + 0.26 * fade + ")";
+          ctx.fill(path);
+        }
+        if (i === hover || i === selected) {
+          ctx.fillStyle = S.line + (i === selected ? 0.34 : 0.2) + ")";
+          ctx.fill(path);
+        }
+        ctx.lineWidth = (i === selected ? 2.2 : 0.8) / view.k;
+        ctx.strokeStyle = S.line + (i === selected ? 1 : 0.38) * fade + ")";
+        ctx.stroke(path);
+      }
+    }
+    ctx.lineWidth = 1.8 / view.k;
+    ctx.strokeStyle = S.line + "0.8)";
+    ctx.stroke(depPaths[level.id]);
+  }
+  ctx.restore();
+
+  // points: the town size shows through, so big towns read as landmarks
+  const grow = Math.min(7, 0.62 * Math.pow(zoom, 0.8) * Math.max(0.6, W / 700));
+  const pos = (i) => {
+    let x = D.x[i],
+      y = D.y[i];
+    if (intro < INTRO + 600) {
+      const e = 1 - ease(Math.max(0, Math.min(1, (intro - delay[i]) / INTRO)));
+      x += jx[i] * e;
+      y += jy[i] * e;
+    }
+    return [(x - view.x) * view.k, (y - view.y) * view.k];
+  };
+  for (const pass of [0, 1, 2]) {
+    ctx.fillStyle = `rgba(${S.base},${pass === 0 ? S.dimA : pass === 1 ? S.baseA : S.hoverA})`;
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) {
+      if (active(i)) continue;
+      const f = inFocus(i),
+        h = f && hoverMatch(i);
+      if ((f ? (h ? 2 : 1) : 0) !== pass) continue;
+      const [sx, sy] = pos(i);
+      if (sx < -8 || sy < -8 || sx > W + 8 || sy > H + 8) continue;
+      const r = grow * (0.8 + SIZE[i] * 0.16) * (pass === 2 ? 1.2 : 1);
+      if (r < 1.3) ctx.rect(sx - r, sy - r, r * 2, r * 2);
+      else {
+        ctx.moveTo(sx + r, sy);
+        ctx.arc(sx, sy, r, 0, 6.2832);
+      }
+    }
+    ctx.fill();
+  }
+  const pulse = reduced ? 0.5 : (Math.sin(now / 620) + 1) / 2;
+  for (const [state, mult, color] of [
+    [1, 1.9, S.old],
+    [2, 2.6, S.hot],
+  ]) {
+    ctx.strokeStyle = S.ring;
+    for (let i = 0; i < N; i++) {
+      if (ST[i] !== state || !active(i)) continue;
+      const [sx, sy] = pos(i);
+      if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue;
+      const f = inFocus(i),
+        r =
+          Math.max(state === 2 ? 2.6 : 1.6, grow * mult) *
+          (f && hoverMatch(i) ? 1.2 : 1);
+      ctx.globalAlpha = f ? 1 : 0.28;
+      if (state === 2 && f) {
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(${S.hotRgb},${0.22 - pulse * 0.16})`;
+        ctx.arc(sx, sy, r * (1.7 + pulse * 1.5), 0, 6.2832);
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.fillStyle = color;
+      ctx.arc(sx, sy, r, 0, 6.2832);
+      ctx.fill();
+      if (r > 2.2) {
+        ctx.lineWidth = Math.min(1.5, r * 0.35);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (intro > INTRO && settled) labels(S, zoom);
+  requestAnimationFrame(draw);
+}
+
+// side panel
+const label = () =>
+  level.type === "france"
+    ? "France"
+    : level.type === "region"
+      ? D.regs[level.id][1]
+      : D.deps[level.id][1];
+const up = () =>
+  level.type === "departement"
+    ? { type: "region", id: depReg[level.id] }
+    : { type: "france" };
+function render() {
+  const crumbs = [["France", { type: "france" }]];
+  if (level.type === "region") crumbs.push([D.regs[level.id][1], level]);
+  if (level.type === "departement")
+    crumbs.push(
+      [D.regs[depReg[level.id]][1], up()],
+      [D.deps[level.id][1], level],
+    );
+  $("crumbs").innerHTML = crumbs
+    .map(([name], i) =>
+      i === crumbs.length - 1
+        ? `<span aria-current="true">${esc(name)}</span>`
+        : `<button type="button" data-crumb="${i}">${esc(name)}</button><span aria-hidden="true">›</span>`,
+    )
+    .join("");
+  $("crumbs")
+    .querySelectorAll("button")
+    .forEach((b) => (b.onclick = () => enter(crumbs[+b.dataset.crumb][1])));
+  let rows = [];
+  if (level.type === "france") {
+    const t = tally(D.r, D.regs.length);
+    rows = D.regs.map(([, name], id) => ({
+      name,
+      n: t[id],
+      go: { type: "region", id },
+    }));
+  } else if (level.type === "region") {
+    const t = tally(D.d, D.deps.length);
+    rows = D.deps
+      .map(([code, name], id) => ({
+        name: `${name} (${code})`,
+        n: t[id],
+        go: { type: "departement", id },
+        reg: depReg[id],
+      }))
+      .filter((r) => r.reg === level.id);
+  } else
+    for (let i = 0; i < N; i++)
+      if (D.d[i] === level.id && active(i))
+        rows.push({
+          name: NAMES[i],
+          n: `${RISKS[riskOf(i)].short} · ${ST[i] === 2 ? "en cours" : "écoulé"}`,
+          pick: i,
+          hot: ST[i] === 2,
+        });
+  const total =
+    level.type === "departement"
+      ? rows.length
+      : rows.reduce((a, r) => a + r.n, 0);
+  rows =
+    level.type === "departement"
+      ? rows.sort((a, b) => b.hot - a.hot || a.name.localeCompare(b.name, "fr"))
+      : rows
+          .filter((r) => r.n > 0)
+          .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, "fr"));
+  $("count").innerHTML =
+    `<b>${total}</b>${total > 1 ? "communes" : "commune"} ${onlyNow ? "où le délai pour déclarer court encore" : `${total > 1 ? "reconnues" : "reconnue"} en état de catastrophe naturelle depuis 12 mois`} — ${esc(label())}.`;
+  const css = getComputedStyle($("sheet")),
+    v = (n) => css.getPropertyValue(n);
+  $("legend").innerHTML =
+    `<i style="width:13px;height:13px;background:${v("--s-hot")}"></i>délai de déclaration en cours` +
+    (onlyNow
+      ? ""
+      : `<br><i style="width:9px;height:9px;background:${v("--s-old")}"></i>délai écoulé`) +
+    `<br><span style="color:${v("--s-fg2")}">Chaque point est une commune ; les plus gros sont les villes.</span>`;
+  $("list").innerHTML = rows.length
+    ? rows
+        .map(
+          (r, i) =>
+            `<li><button type="button" data-i="${i}"><span>${esc(r.name)}</span><b>${r.n}</b></button></li>`,
+        )
+        .join("")
+    : `<li style="padding:10px 2px;color:${v("--s-fg2")}">Aucune commune concernée ici sur cette période.</li>`;
+  $("list")
+    .querySelectorAll("button")
+    .forEach((b) => {
+      const r = rows[+b.dataset.i];
+      const first = () => {
+        if (r.pick !== undefined) return r.pick;
+        for (let i = 0; i < N; i++)
+          if ((r.go.type === "region" ? D.r[i] : D.d[i]) === r.go.id) return i;
+        return -1;
+      };
+      b.onclick = () => (r.go ? enter(r.go) : pick(r.pick));
+      b.onmouseenter = b.onfocus = () => {
+        hover = first();
+      };
+      b.onmouseleave = b.onblur = () => {
+        hover = -1;
+      };
+    });
+  $("level-status").textContent =
+    `${label()} : ${total} ${total > 1 ? "communes" : "commune"}.`;
+}
+function enter(next, keep) {
+  level = next;
+  hover = -1;
+  if (!keep) {
+    selected = -1;
+    $("answer").hidden = true;
+  }
+  $("tip").hidden = true;
+  if (next.type === "departement") loadContours(next.id);
+  from = { ...view };
+  to = target();
+  t0 = performance.now();
+  render();
+}
+function pick(i) {
+  selected = i;
+  const a = $("answer"), e = D.e[i] >= 0 && active(i) ? D.ev[D.e[i]] : null;
+  a.hidden = false;
+  a.className = "answer";
+  let body;
+  if (!e) body = `<p>Aucun arrêté de catastrophe naturelle publié pour cette commune depuis 12 mois.</p>`;
+  else {
+    const [r, beg, end, pub, limit] = e, left = daysBetween(TODAY, limit);
+    body = `<div class="what">${plaque(RISKS[r], 46)}<div><b>${RISKS[r].label}</b><br>du ${dateFr(beg)} au ${dateFr(end)}</div></div>
+      <p>L’État a reconnu la catastrophe : arrêté publié au Journal officiel le <b>${dateFr(pub)}</b>.</p>
+      <p class="${left >= 0 ? "due" : ""}">${left >= 0 ? `<b>Il reste ${left} jour${left > 1 ? "s" : ""}</b> pour déclarer vos dégâts à votre assurance, jusqu’au ${dateFr(limit)}.` : `Le délai pour déclarer à l’assurance est écoulé depuis le ${dateFr(limit)}.`}</p>`;
+  }
+  a.innerHTML = `<h3>${esc(NAMES[i])} (${D.deps[D.d[i]][0]})</h3>${body}<div class="acts"><button type="button" class="main" id="a-follow">Suivre cette commune</button><button type="button" id="a-dossier">Préparer mon dossier</button></div>`;
+  $("a-follow").onclick = () => follow(i);
+  $("a-dossier").onclick = () => {
+    $("level-status").textContent = `Prototype : ici s’ouvre le dossier pour ${NAMES[i]}.`;
+  };
+}
+// Two forms of the same two filters: chips on a wide screen, native selects
+// on a narrow one, where a row of chips would push the map off the screen.
+function setRisk(next) {
+  risk = next;
+  renderRisks();
+  render();
+  if (selected >= 0) pick(selected);
+}
+function renderRisks() {
+  const items = [[-1, "Tous les risques"], ...RISKS.map((r, id) => [id, r.short])];
+  $("risks").innerHTML = items.map(([id, name]) => `<button type="button" data-r="${id}" aria-pressed="${id === risk}">${id >= 0 ? plaque(RISKS[id], 24) : ""}${name}</button>`).join("");
+  $("risks").querySelectorAll("button").forEach((b) => (b.onclick = () => setRisk(+b.dataset.r)));
+  $("m-risk").innerHTML = items.map(([id, name]) => `<option value="${id}"${id === risk ? " selected" : ""}>${name}</option>`).join("");
+}
+function setPeriod(now) {
+  onlyNow = now;
+  $("p-12").setAttribute("aria-pressed", String(!now));
+  $("p-now").setAttribute("aria-pressed", String(now));
+  $("m-period").value = now ? "now" : "12";
+  render();
+}
+const followed = [];
+function follow(i) {
+  if (!followed.includes(i)) followed.push(i);
+  const names = followed.map((j) => esc(NAMES[j])).join(", ");
+  const acts = $("answer").querySelector(".acts");
+  acts.outerHTML = `<form class="sub" id="sub"><label for="sub-email">Votre adresse e-mail</label><input id="sub-email" type="email" placeholder="nom@exemple.fr" required><button type="submit" class="main">Être prévenu·e</button><p>${followed.length > 1 ? "Communes suivies : " + names + "." : "Un e-mail le jour où un arrêté concerne " + names + ", rien d’autre."} Désinscription en un clic.</p></form>`;
+  $("sub").addEventListener("submit", (e) => { e.preventDefault(); $("sub").querySelector("p").textContent = "Prototype : aucune inscription n’est envoyée."; });
+  $("sub-email").focus();
+}
+
+// « Votre commune » drives the map: the name typed there is flown to.
+const FOLDED = NAMES.map(fold);
+function suggest() {
+  const q = fold($("f-commune").value),
+    box = $("suggest");
+  if (q.length < 2) {
+    box.hidden = true;
+    return;
+  }
+  const hits = [];
+  for (const i of D.top)
+    if (FOLDED[i].startsWith(q)) {
+      hits.push(i);
+      if (hits.length === 7) break;
+    }
+  if (hits.length < 7)
+    for (let i = 0; i < N && hits.length < 7; i++)
+      if (FOLDED[i].startsWith(q) && !hits.includes(i)) hits.push(i);
+  box.hidden = false;
+  box.innerHTML = hits.length
+    ? hits
+        .map(
+          (i) =>
+            `<li><button type="button" data-i="${i}">${esc(NAMES[i])} <span>(${D.deps[D.d[i]][0]})</span></button></li>`,
+        )
+        .join("")
+    : '<li class="none">Aucune commune à ce nom.</li>';
+  box
+    .querySelectorAll("button")
+    .forEach((b) => (b.onclick = () => flyTo(+b.dataset.i)));
+}
+function flyTo(i) {
+  $("suggest").hidden = true;
+  $("f-commune").value = "";
+  enter({ type: "departement", id: D.d[i] }, true);
+  pick(i);
+  $("sheet").scrollIntoView({
+    behavior: reduced ? "auto" : "smooth",
+    block: "nearest",
+  });
+  $("form-status").textContent = `${NAMES[i]} est affichée sur la carte.`;
+}
+$("f-commune").addEventListener("input", suggest);
+
+// pointer
+function at(e) {
+  const r = canvas.getBoundingClientRect();
+  return [
+    (e.clientX - r.left) / view.k + view.x,
+    (e.clientY - r.top) / view.k + view.y,
+    e.clientX - r.left,
+    e.clientY - r.top,
+  ];
+}
+function under(mx, my) {
+  const shapes = level.type === "departement" && contours.get(level.id);
+  if (shapes) {
+    for (const [i, path] of shapes)
+      if (ctx.isPointInPath(path, mx, my)) return i;
+    return -1;
+  }
+  return nearest(mx, my, 24 / view.k);
+}
+canvas.addEventListener("pointermove", (e) => {
+  const [mx, my, px, py] = at(e),
+    tip = $("tip");
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  hover = under(mx, my);
+  ctx.restore();
+  if (hover < 0 || e.pointerType === "touch") {
+    tip.hidden = true;
+    return;
+  }
+  let text;
+  if (level.type === "france") {
+    const id = D.r[hover];
+    text = `${D.regs[id][1]} · ${tally(D.r, D.regs.length)[id]} communes`;
+  } else if (level.type === "region") {
+    const id = D.d[hover];
+    text = `${D.deps[id][1]} · ${tally(D.d, D.deps.length)[id]} communes`;
+  } else
+    text =
+      NAMES[hover] +
+      (active(hover)
+        ? ST[hover] === 2
+          ? ` · ${RISKS[riskOf(hover)].short} · délai en cours`
+          : ` · ${RISKS[riskOf(hover)].short} · délai écoulé`
+        : "");
+  tip.textContent = text;
+  tip.style.left = Math.max(80, Math.min(W - 80, px)) + "px";
+  tip.style.top = Math.max(34, py) + "px";
+  tip.hidden = false;
+});
+canvas.addEventListener("pointerleave", () => {
+  hover = -1;
+  $("tip").hidden = true;
+});
+canvas.addEventListener("click", (e) => {
+  const [mx, my] = at(e);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const i = under(mx, my);
+  ctx.restore();
+  if (i < 0) {
+    if (level.type !== "france") enter(up());
+    return;
+  }
+  if (level.type === "france") enter({ type: "region", id: D.r[i] });
+  else if (level.type === "region") enter({ type: "departement", id: D.d[i] });
+  else pick(i);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (!$("suggest").hidden) $("suggest").hidden = true;
+    else if (level.type !== "france") enter(up());
+  }
+});
+
+const press = (on, off) => {
+  $(on).setAttribute("aria-pressed", "true");
+  $(off).setAttribute("aria-pressed", "false");
+};
+$("p-12").onclick = () => setPeriod(false);
+$("p-now").onclick = () => setPeriod(true);
+$("m-period").onchange = (e) => setPeriod(e.target.value === "now");
+$("m-risk").onchange = (e) => setRisk(+e.target.value);
+// The sheet follows the page theme — dark page, dark sheet — unless the
+// prototype switch forces one.
+let forced = null;
+const dark = matchMedia("(prefers-color-scheme: dark)");
+const themed = () => {
+  const t = document.documentElement.dataset.theme;
+  return t === "dark" || (t !== "light" && dark.matches) ? "encre" : "papier";
+};
+function applyScheme() {
+  scheme = forced ?? themed();
+  $("sheet").dataset.scheme = scheme;
+  for (const [id, on] of [["s-auto", forced === null], ["s-encre", forced === "encre"], ["s-papier", forced === "papier"]])
+    $(id).setAttribute("aria-pressed", String(on));
+  render();
+}
+for (const [id, value] of [["s-auto", null], ["s-encre", "encre"], ["s-papier", "papier"]])
+  $(id).onclick = () => { forced = value; applyScheme(); };
+dark.addEventListener("change", applyScheme);
+new MutationObserver(applyScheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+$("veille").addEventListener("submit", (e) => e.preventDefault());
+
+new ResizeObserver(resize).observe($("mapwrap"));
+resize();
+renderRisks();
+applyScheme();
+requestAnimationFrame(draw);
+
+</script>
+</body>
+</html>

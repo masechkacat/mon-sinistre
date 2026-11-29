@@ -1,11 +1,12 @@
-// The pure half of scripts/build-geo.mjs: projected geometry to SVG paths, and
-// the check of the result against the referential.
+// The pure half of scripts/build-geo.mjs: projected geometry to the map's own
+// units, and the check of the result against the referential.
 import { MIN_EXPECTED_COMMUNES } from '@mon-sinistre/contracts';
 
-/** Longer side of every view, in viewBox units. */
-export const VIEW_SIZE = 2000;
+/** Longer side of the map, in units; contours are written in tenths of one. */
+export const MAP_SIZE = 2000;
+const TENTHS = 10;
 
-const rings = (geometry) =>
+const ringsOf = (geometry) =>
   geometry.type === 'Polygon'
     ? geometry.coordinates
     : geometry.type === 'MultiPolygon'
@@ -13,10 +14,10 @@ const rings = (geometry) =>
       : [];
 
 /** The box around a set of projected geometries: `[minX, minY, maxX, maxY]`. */
-function boundsOf(geometries) {
+export function boundsOf(geometries) {
   const box = [Infinity, Infinity, -Infinity, -Infinity];
   for (const geometry of geometries)
-    for (const ring of rings(geometry))
+    for (const ring of ringsOf(geometry))
       for (const [x, y] of ring) {
         if (x < box[0]) box[0] = x;
         if (y < box[1]) box[1] = y;
@@ -27,74 +28,80 @@ function boundsOf(geometries) {
 }
 
 /**
- * Projected metres to viewBox units: the longer side becomes `VIEW_SIZE`, and
- * the y axis flips — north is up on a map and down in SVG.
+ * Projected metres to tenths of a map unit, for every level alike — the zoom
+ * from the country to a commune is one movement only if all of them share
+ * the coordinates. The y axis flips: north is up on a map and down on screen.
+ *
+ * @param {number[]} bounds
+ * @returns {{ viewBox: string, toTenths: (position: number[]) => number[] }}
  */
-function viewOf([minX, minY, maxX, maxY]) {
-  const scale = VIEW_SIZE / Math.max(maxX - minX, maxY - minY);
+export function frameOf([minX, minY, maxX, maxY]) {
+  const scale = MAP_SIZE / Math.max(maxX - minX, maxY - minY);
   return {
     viewBox: `0 0 ${Math.ceil((maxX - minX) * scale)} ${Math.ceil((maxY - minY) * scale)}`,
-    toView: ([x, y]) => [
-      Math.round((x - minX) * scale),
-      Math.round((maxY - y) * scale),
+    toTenths: ([x, y]) => [
+      Math.round((x - minX) * scale * TENTHS),
+      Math.round((maxY - y) * scale * TENTHS),
     ],
   };
 }
 
 /**
- * One geometry as an SVG path of integer, relative segments. A ring that
- * rounds down to fewer than three points is dropped — unless nothing else is
- * left of the shape: then it becomes a one-unit square, so that the smallest
- * commune stays on the map and clickable.
+ * The rings of one geometry as flat `[x, y, x, y, …]` lists of tenths. Points
+ * closer than `tolerance` to the one before are dropped; a ring left with
+ * fewer than three points is dropped with them.
+ *
+ * @param {{ type: string, coordinates: number[][][] | number[][][][] }} geometry
+ * @param {(position: number[]) => number[]} toTenths
+ * @param {number} tolerance
+ * @returns {number[][]}
  */
-function toPath(geometry, toView) {
-  const parts = [];
-  let fallback = null;
-  for (const ring of rings(geometry)) {
-    const points = [];
+export function toRings(geometry, toTenths, tolerance) {
+  const rings = [];
+  for (const ring of ringsOf(geometry)) {
+    const flat = [];
+    let last = null;
     for (const position of ring) {
-      const [x, y] = toView(position);
-      const last = points.at(-1);
-      if (!last || last[0] !== x || last[1] !== y) points.push([x, y]);
+      const [x, y] = toTenths(position);
+      if (
+        last &&
+        Math.abs(x - last[0]) + Math.abs(y - last[1]) < Math.max(1, tolerance)
+      )
+        continue;
+      flat.push(x, y);
+      last = [x, y];
     }
-    const [first] = points;
-    const last = points.at(-1);
-    if (points.length > 1 && first[0] === last[0] && first[1] === last[1])
-      points.pop();
-    fallback ??= first;
-    if (points.length < 3) continue;
-    let part = `M${first[0]} ${first[1]}l`;
-    for (let i = 1; i < points.length; i += 1)
-      part += `${i > 1 ? ' ' : ''}${points[i][0] - points[i - 1][0]} ${points[i][1] - points[i - 1][1]}`;
-    parts.push(`${part}z`);
+    const end = flat.length;
+    if (end >= 4 && flat[0] === flat[end - 2] && flat[1] === flat[end - 1])
+      flat.length = end - 2;
+    if (flat.length >= 6) rings.push(flat);
   }
-  if (parts.length === 0 && fallback)
-    return `M${fallback[0]} ${fallback[1]}l1 0 0 1 -1 0z`;
-  return parts.join('');
+  return rings;
 }
 
 /**
- * A view file: the features of one level inside one viewBox.
+ * Where the commune's point stands: the centre of the box around its
+ * contour, in whole map units.
  *
- * @param {{ properties: { code: string }, geometry: object }[]} features
- * @param {(code: string) => string} nameOf
- * @returns {{ viewBox: string, shapes: { code: string, name: string, d: string }[] }}
+ * @param {{ type: string, coordinates: number[][][] | number[][][][] }} geometry
+ * @param {(position: number[]) => number[]} toTenths
+ * @returns {number[]}
  */
-export function toViewFile(features, nameOf) {
-  const { viewBox, toView } = viewOf(boundsOf(features.map((f) => f.geometry)));
-  return {
-    viewBox,
-    shapes: features
-      .map((feature) => {
-        const code = String(feature.properties.code);
-        return {
-          code,
-          name: nameOf(code),
-          d: toPath(feature.geometry, toView),
-        };
-      })
-      .sort((a, b) => a.code.localeCompare(b.code)),
-  };
+export function centerOf(geometry, toTenths) {
+  const [minX, minY, maxX, maxY] = boundsOf([geometry]);
+  const [x, y] = toTenths([(minX + maxX) / 2, (minY + maxY) / 2]);
+  return [Math.round(x / TENTHS), Math.round(y / TENTHS)];
+}
+
+/**
+ * The size of a commune's point, 0 to 9, from its population: a town reads
+ * as a landmark without a scale that lets Paris cover its neighbours.
+ *
+ * @param {number} population
+ */
+export function sizeClass(population) {
+  const scaled = Math.round(Math.log10(Math.max(population, 10)) * 2.1 - 3.2);
+  return Math.max(0, Math.min(9, scaled));
 }
 
 /**
@@ -102,6 +109,9 @@ export function toViewFile(features, nameOf) {
  * referential lists for the same départements: a commune without a shape
  * could never be picked on the map, and a shape without a commune would open
  * an answer about nothing.
+ *
+ * @param {string[]} expected
+ * @param {string[]} actual
  */
 export function assertSameCommunes(expected, actual) {
   if (actual.length < MIN_EXPECTED_COMMUNES)
