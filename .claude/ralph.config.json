@@ -1,5 +1,5 @@
 {
-  "feature": "sinistre-dossier",
+  "feature": "home-catnat-map",
   "phases": [1],
   "maxIterations": 8,
   "stallLimit": 2,
