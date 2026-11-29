@@ -118,6 +118,14 @@ export const REFERENCE_DATA_STALE_AFTER_MONTHS = 6;
 export const COMMUNE_SEARCH_LIMIT = 10;
 
 /**
+ * The live COG counts ~35 000 communes. A shorter — yet valid — answer of
+ * geo.api.gouv.fr means a truncated response or a format change, and must
+ * fail whoever reads it — the referential import, the map geometry build —
+ * rather than silently shrink the result.
+ */
+export const MIN_EXPECTED_COMMUNES = 30_000;
+
+/**
  * How far back the answer about a commune lists its arrêtés, in months — a
  * product decision of 10.10.2026, not a legal figure, so it carries no
  * `SourceReference`.
