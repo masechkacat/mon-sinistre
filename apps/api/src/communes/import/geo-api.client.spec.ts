@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
+import { MIN_EXPECTED_COMMUNES } from '@mon-sinistre/contracts';
 import {
   GEO_API_COMMUNES_URL,
   GeoApiClient,
   GeoApiCommune,
-  MIN_EXPECTED_COMMUNES,
 } from './geo-api.client.js';
 
 // Enough valid records to clear the completeness floor, generated in memory —

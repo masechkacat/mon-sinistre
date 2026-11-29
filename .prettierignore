@@ -5,3 +5,4 @@ coverage
 package-lock.json
 .agents
 docs/design/
+apps/web/public/geo/

@@ -30,6 +30,7 @@
     "format:check": "prettier --check .",
     "dup": "jscpd --baseline .jscpd-baseline.json packages/contracts/src apps/api/src apps/api/test apps/web/src apps/web/tests apps/web/e2e .claude --fail-on-new-clones",
     "knip": "knip --no-progress",
+    "geo:build": "npm run geo:build --workspace @mon-sinistre/web --",
     "dup:baseline": "jscpd --baseline .jscpd-baseline.json packages/contracts/src apps/api/src apps/api/test apps/web/src apps/web/tests apps/web/e2e .claude --update-baseline",
     "db:up": "docker compose --env-file ./apps/api/.env up -d db",
     "db:down": "docker compose --env-file ./apps/api/.env down"

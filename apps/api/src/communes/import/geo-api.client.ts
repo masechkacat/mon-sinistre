@@ -1,3 +1,4 @@
+import { MIN_EXPECTED_COMMUNES } from '@mon-sinistre/contracts';
 import type { FetchFn } from 'src/common/fetch-fn.js';
 
 /**
@@ -22,13 +23,6 @@ export interface GeoApiCommune {
  */
 export const GEO_API_COMMUNES_URL =
   'https://geo.api.gouv.fr/communes?fields=code,nom,codeDepartement,departement&format=json';
-
-/**
- * The live COG counts ~35 000 communes. A shorter — yet valid — JSON array
- * means a truncated response or a format change, and must fail the import
- * rather than silently shrink the referential.
- */
-export const MIN_EXPECTED_COMMUNES = 30_000;
 
 /** One ~4 MB response for the whole country; generous timeout for slow links. */
 const GEO_API_TIMEOUT_MS = 60_000;

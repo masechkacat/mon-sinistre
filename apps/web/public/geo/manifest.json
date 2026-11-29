@@ -1,0 +1,1 @@
+{"sourceUrl":"https://geo.api.gouv.fr/departements/<code>/communes?fields=code,nom,population&format=geojson&geometry=contour","sourceVerifiedAt":"2026-11-29","communes":34875}
