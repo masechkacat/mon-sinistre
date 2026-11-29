@@ -6,16 +6,19 @@
 //   npm run geo:build [-- --cache <dir>]   (--cache keeps the downloads)
 import { execFileSync } from 'node:child_process';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { toIsoDate } from '@mon-sinistre/contracts';
 import {
   assertSameCommunes,
   boundsOf,
@@ -54,10 +57,6 @@ const mapshaper = (args) =>
 const COMMUNES_KEPT = '5%';
 /** How many of the most populated communes carry a name on the map. */
 const TOWNS = 1400;
-// Tolerances of `toRings`, in tenths of a map unit: an outline seen from far
-// needs fewer points than the contour of a commune seen up close.
-const CONTOUR_TOLERANCE = 2;
-const OUTLINE_TOLERANCE = 5;
 
 async function download(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(180_000) });
@@ -80,11 +79,17 @@ function readFeatures(file) {
   );
 }
 
-/** The communes of one frame as the parallel lists the map reads. */
-function toPoints(features, toTenths, departementOf) {
+/**
+ * The communes of one frame as the parallel lists the map reads; `centers`
+ * is the layer of their inner points.
+ */
+function toPoints(features, centers, toTenths, departementOf) {
+  const centerByCode = new Map(
+    centers.map((center) => [center.properties.code, center.geometry]),
+  );
   const communes = { code: [], x: [], y: [], departement: [], size: '' };
-  for (const { properties, geometry } of features) {
-    const [x, y] = centerOf(geometry, toTenths);
+  for (const { properties } of features) {
+    const [x, y] = centerOf(centerByCode.get(properties.code), toTenths);
     communes.code.push(properties.code);
     communes.x.push(x);
     communes.y.push(y);
@@ -109,18 +114,26 @@ const toContours = (features, toTenths) =>
   features.map(({ properties, geometry }) => ({
     code: properties.code,
     name: properties.nom,
-    rings: toRings(geometry, toTenths, CONTOUR_TOLERANCE),
+    rings: toRings(geometry, toTenths),
   }));
 
 const cacheFlag = process.argv.indexOf('--cache');
 const work = mkdtempSync(join(tmpdir(), 'geo-build-'));
-const raw = cacheFlag > 0 ? process.argv[cacheFlag + 1] : join(work, 'raw');
+process.on('exit', () => rmSync(work, { recursive: true, force: true }));
+// npm runs the script from the workspace; a relative --cache is meant from
+// where the command was typed.
+const raw =
+  cacheFlag > 0
+    ? resolve(
+        process.env.INIT_CWD ?? process.cwd(),
+        process.argv[cacheFlag + 1],
+      )
+    : join(work, 'raw');
+const staged = join(work, 'geo');
 mkdirSync(raw, { recursive: true });
-const out = join(dirname(fileURLToPath(import.meta.url)), '../public/geo');
-rmSync(out, { recursive: true, force: true });
-mkdirSync(out, { recursive: true });
+mkdirSync(staged);
 const write = (name, data) =>
-  writeFileSync(join(out, name), JSON.stringify(data));
+  writeFileSync(join(staged, name), JSON.stringify(data));
 
 const listed = JSON.parse(await download(DEPARTEMENTS_URL));
 const isDom = (code) => code in DOM_PROJECTIONS;
@@ -153,9 +166,18 @@ mapshaper([
   'target=departements',
   '+',
   'name=country',
+  '-points',
+  'inner',
+  'target=communes',
+  '+',
+  'name=centers',
   '-o',
   `${target}-communes.json`,
   'target=communes',
+  'precision=1',
+  '-o',
+  `${target}-centers.json`,
+  'target=centers',
   'precision=1',
   '-o',
   `${target}-departements.json`,
@@ -185,19 +207,24 @@ write('points.json', {
   viewBox,
   regions,
   departements,
-  communes: toPoints(communes, toTenths, (p) => departementIndex.get(p.dep)),
+  communes: toPoints(
+    communes,
+    readFeatures(`${target}-centers.json`),
+    toTenths,
+    (p) => departementIndex.get(p.dep),
+  ),
   towns: toTowns(communes, TOWNS),
 });
 
 const outlineOf = new Map(
   readFeatures(`${target}-departements.json`).map((feature) => [
     feature.properties.dep,
-    toRings(feature.geometry, toTenths, OUTLINE_TOLERANCE),
+    toRings(feature.geometry, toTenths),
   ]),
 );
 write('outlines.json', {
   country: readFeatures(`${target}-country.json`).flatMap((feature) =>
-    toRings(feature.geometry, toTenths, OUTLINE_TOLERANCE),
+    toRings(feature.geometry, toTenths),
   ),
   departements: departements.map((d) => outlineOf.get(d.code)),
 });
@@ -225,9 +252,18 @@ for (const dom of listed.filter((d) => isDom(d.code))) {
     '-dissolve',
     '+',
     'name=outline',
+    '-points',
+    'inner',
+    'target=communes',
+    '+',
+    'name=centers',
     '-o',
     `${base}-communes.json`,
     'target=communes',
+    'precision=1',
+    '-o',
+    `${base}-centers.json`,
+    'target=centers',
     'precision=1',
     '-o',
     `${base}-outline.json`,
@@ -240,10 +276,16 @@ for (const dom of listed.filter((d) => isDom(d.code))) {
     viewBox: frame.viewBox,
     code: dom.code,
     name: dom.nom,
-    communes: toPoints(features, frame.toTenths, () => 0),
+    communes: toPoints(
+      features,
+      readFeatures(`${base}-centers.json`),
+      frame.toTenths,
+      () => 0,
+    ),
+    towns: toTowns(features, TOWNS),
     contours: toContours(features, frame.toTenths),
     outline: readFeatures(`${base}-outline.json`).flatMap((feature) =>
-      toRings(feature.geometry, frame.toTenths, CONTOUR_TOLERANCE),
+      toRings(feature.geometry, frame.toTenths),
     ),
   });
   codes.push(...features.map((feature) => feature.properties.code));
@@ -256,10 +298,19 @@ assertSameCommunes(
     .map((commune) => commune.code),
   codes,
 );
+// With --cache a contour is as fresh as its download, not as this run.
+const oldest = new Date(
+  Math.min(...[...files.values()].map((file) => statSync(file).mtimeMs)),
+);
+const twoDigits = (value) => String(value).padStart(2, '0');
 write('manifest.json', {
   sourceUrl: communesUrl('<code>'),
-  sourceVerifiedAt: new Date().toISOString().slice(0, 10),
+  sourceVerifiedAt: toIsoDate(
+    `${oldest.getFullYear()}-${twoDigits(oldest.getMonth() + 1)}-${twoDigits(oldest.getDate())}`,
+  ),
   communes: codes.length,
 });
-rmSync(work, { recursive: true, force: true });
+const out = join(dirname(fileURLToPath(import.meta.url)), '../public/geo');
+rmSync(out, { recursive: true, force: true });
+cpSync(staged, out, { recursive: true });
 console.log(`${codes.length} communes, ${listed.length} départements`);

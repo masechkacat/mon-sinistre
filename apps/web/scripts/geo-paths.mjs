@@ -47,29 +47,24 @@ export function frameOf([minX, minY, maxX, maxY]) {
 }
 
 /**
- * The rings of one geometry as flat `[x, y, x, y, …]` lists of tenths. Points
- * closer than `tolerance` to the one before are dropped; a ring left with
- * fewer than three points is dropped with them.
+ * The rings of one geometry as flat `[x, y, x, y, …]` lists of tenths. Only a
+ * point that rounds onto the one before is dropped — a border shared by two
+ * neighbours keeps the same points in both; a ring left with fewer than three
+ * points is dropped whole.
  *
  * @param {{ type: string, coordinates: number[][][] | number[][][][] }} geometry
  * @param {(position: number[]) => number[]} toTenths
- * @param {number} tolerance
  * @returns {number[][]}
  */
-export function toRings(geometry, toTenths, tolerance) {
+export function toRings(geometry, toTenths) {
   const rings = [];
   for (const ring of ringsOf(geometry)) {
     const flat = [];
-    let last = null;
     for (const position of ring) {
       const [x, y] = toTenths(position);
-      if (
-        last &&
-        Math.abs(x - last[0]) + Math.abs(y - last[1]) < Math.max(1, tolerance)
-      )
-        continue;
+      const end = flat.length;
+      if (end > 0 && x === flat[end - 2] && y === flat[end - 1]) continue;
       flat.push(x, y);
-      last = [x, y];
     }
     const end = flat.length;
     if (end >= 4 && flat[0] === flat[end - 2] && flat[1] === flat[end - 1])
@@ -80,16 +75,15 @@ export function toRings(geometry, toTenths, tolerance) {
 }
 
 /**
- * Where the commune's point stands: the centre of the box around its
- * contour, in whole map units.
+ * Where the commune's point stands, in whole map units: the projected point
+ * mapshaper places inside the largest part of its contour.
  *
- * @param {{ type: string, coordinates: number[][][] | number[][][][] }} geometry
+ * @param {{ type: 'Point', coordinates: number[] }} center
  * @param {(position: number[]) => number[]} toTenths
  * @returns {number[]}
  */
-export function centerOf(geometry, toTenths) {
-  const [minX, minY, maxX, maxY] = boundsOf([geometry]);
-  const [x, y] = toTenths([(minX + maxX) / 2, (minY + maxY) / 2]);
+export function centerOf(center, toTenths) {
+  const [x, y] = toTenths(center.coordinates);
   return [Math.round(x / TENTHS), Math.round(y / TENTHS)];
 }
 

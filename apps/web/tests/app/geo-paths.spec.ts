@@ -26,7 +26,7 @@ const polygon = (...rings: number[][][]) => ({
 const codes = (count: number) =>
   Array.from({ length: count }, (_, i) => String(i).padStart(5, '0'));
 
-test('a polygon becomes one ring of tenths in the shared frame, north up, with its point at the centre', () => {
+test('a polygon becomes one ring of tenths in the shared frame, north up, and its inner point lands in whole units', () => {
   const country = polygon(square(700_000, 6_300_000, 1000));
   const commune = polygon(square(700_200, 6_300_600, 200));
   const { viewBox, toTenths } = frameOf(boundsOf([country]));
@@ -34,13 +34,15 @@ test('a polygon becomes one ring of tenths in the shared frame, north up, with i
   expect(viewBox).toBe(`0 0 ${MAP_SIZE} ${MAP_SIZE}`);
   // The commune sits in the north-west of the country: near the top once y
   // flips, and its first point — the south-west corner — is its lowest.
-  expect(toRings(commune, toTenths, 1)).toEqual([
+  expect(toRings(commune, toTenths)).toEqual([
     [4000, 8000, 8000, 8000, 8000, 4000, 4000, 4000],
   ]);
-  expect(centerOf(commune, toTenths)).toEqual([600, 600]);
+  expect(
+    centerOf({ type: 'Point', coordinates: [700_300, 6_300_700] }, toTenths),
+  ).toEqual([600, 600]);
 });
 
-test('a multipolygon gives one ring per part, and a part too small for the tolerance is dropped', () => {
+test('a multipolygon gives one ring per part, a part that rounds to one point is dropped, and two neighbours keep the same points on their border', () => {
   const { toTenths } = frameOf([0, 0, 1000, 1000]);
   const islands = {
     type: 'MultiPolygon',
@@ -51,7 +53,35 @@ test('a multipolygon gives one ring per part, and a part too small for the toler
     ],
   };
 
-  expect(toRings(islands, toTenths, 2)).toHaveLength(2);
+  expect(toRings(islands, toTenths)).toHaveLength(2);
+
+  // The same border, walked north by one neighbour and south by the other,
+  // with points closer together than a tenth.
+  const border = [
+    [500, 0],
+    [500, 300],
+    [500, 300.02],
+    [500, 1000],
+  ];
+  const west = polygon([[0, 0], ...border, [0, 1000], [0, 0]]);
+  const east = polygon([
+    [1000, 0],
+    [1000, 1000],
+    ...border.toReversed(),
+    [1000, 0],
+  ]);
+  const [westRing] = toRings(west, toTenths);
+  const [eastRing] = toRings(east, toTenths);
+  const pointsOf = (ring: number[]) =>
+    ring.flatMap((x, i) => (i % 2 === 0 ? [`${x},${ring[i + 1]}`] : []));
+  const shared = pointsOf(westRing).filter((point) =>
+    point.startsWith('10000,'),
+  );
+
+  expect(shared).toHaveLength(3);
+  expect(
+    pointsOf(eastRing).filter((point) => point.startsWith('10000,')),
+  ).toEqual(shared.toReversed());
 });
 
 test('the point of a commune grows with its population between two fixed ends', () => {
