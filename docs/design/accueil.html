@@ -188,9 +188,9 @@ body { margin: 0; }
   .suggest button span { color: #7a5f50; }
   .suggest .none { padding: 10px 12px; color: #7a5f50; }
   .risks { display: flex; gap: 8px; flex-wrap: wrap; }
-  .risks button { font: inherit; font-size: 15px; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 12px 4px 8px; border-radius: 4px; cursor: pointer; background: none; color: var(--s-fg); border: 1px solid var(--s-rule); }
+  .risks button { font: inherit; font-size: 15px; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 6px; border-radius: 4px; cursor: pointer; background: none; color: var(--s-fg); border: 1px solid var(--s-rule); }
   .risks button[aria-pressed="true"] { background: #f5f3ef; color: #4a3426; border-color: #f5f3ef; font-weight: 700; box-shadow: 0 0 0 1.5px #4a3426 inset; }
-  .plaque { position: relative; display: inline-block; flex: none; transform: rotate(-3deg); }
+  .plaque { position: relative; display: inline-block; flex: none; }
   .plaque i { position: absolute; inset: 7% 0 0 7%; border-radius: 16%; }
   .plaque b { position: absolute; inset: 0 7% 7% 0; border-radius: 16%; border: 1.5px solid #4a3426; }
   .risks button[aria-pressed="false"] .plaque b { border-color: var(--s-fg); }
@@ -658,12 +658,16 @@ const regBox = boxes(D.r, D.regs.length),
   depBox = boxes(D.d, D.deps.length);
 const depReg = new Int16Array(D.deps.length);
 for (let i = 0; i < N; i++) depReg[D.d[i]] = D.r[i];
-// The three risks the example data carries; the icons and their colours are
-// the accepted set (tour 17d).
+// The six risks of `RisqueCatnat`, in its order; the plaques are the accepted
+// set (système visuel, section 08), at its sizes: 42 px in the card, 33 px in
+// a chip, never tilted outside a dossier header.
 const RISKS = [
   { label: "Inondation et coulées de boue", short: "Inondation", c: "#32527c", f: "M2 16.5c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5V22H2z", s: "M4 11.5 12 4.5l8 7M6.5 9.5V14M17.5 9.5V14M2 16.5c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5M2 20.5c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5" },
   { label: "Sécheresse et réhydratation des sols", short: "Sécheresse", c: "#9a7432", f: "M2 15h20v7H2zM9 7.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0z", s: "M9 7.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0zM12 1.5V3M5.5 7.5H7M17 7.5h1.5M7.6 3.1l1 1M16.4 3.1l-1 1M2 15h20M6 15l1.8 2.8L6.5 21M13 15l-1 2.6 2 1.4-.6 2M18.5 15l1.6 2.6" },
+  { label: "Mouvement de terrain", short: "Mouvement de terrain", c: "#5d6b3f", f: "M5 10.5 11 5.5l6 5V17H5z", s: "M3.4 11.8 11 5.5l7.6 6.3M5.6 10V17M16.4 10v3.4M2 17h10.4l1.6 3H22M19.6 8.4v6M17.6 12.4l2 2 2-2" },
   { label: "Séisme", short: "Séisme", c: "#8a553a", f: "M4 11l8-7 8 7v10H4z", s: "M2.5 12.3 12 4l9.5 8.3M4.5 10.5V21h15V10.5M12.5 4.5l-1.6 4 2.6 3-2.2 4 1.6 3-1 2.5" },
+  { label: "Avalanche", short: "Avalanche", c: "#6c5f88", f: "M2 21 9.5 5l4 6 2.6-3L22 21z", s: "M2 21 9.5 5l4 6 2.6-3L22 21zM7.3 9.7l2.3 1.6 1.9-1.7M15.4 12.6c1.6.3 2.7 1.3 3.2 2.8M13.6 15.6c2.2.2 3.8 1.3 4.8 3.2" },
+  { label: "Vents cycloniques", short: "Vents cycloniques", c: "#5f6b78", f: "M7 13a3.5 3.5 0 0 1-.4-7A5 5 0 0 1 16 5.5a3.75 3.75 0 0 1 1 7.5z", s: "M7 13a3.5 3.5 0 0 1-.4-7A5 5 0 0 1 16 5.5a3.75 3.75 0 0 1 1 7.5zM4 16.5h11a2.2 2.2 0 1 1-2.2 2.2M2.5 19.5h5" },
 ];
 const plaque = (r, size) =>
   `<span class="plaque" aria-hidden="true" style="width:${size}px;height:${size}px"><i style="background:${r.c}"></i><b></b><svg viewBox="0 0 24 24" width="${size * 0.56}" height="${size * 0.56}"><path d="${r.f}" style="fill:#f5f3ef;fill-opacity:.28"></path><path d="${r.s}" style="fill:none;stroke:#f5f3ef;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"></path></svg></span>`;
@@ -1169,7 +1173,7 @@ function pick(i) {
   if (!e) body = `<p>Aucun arrêté de catastrophe naturelle publié pour cette commune depuis 12 mois.</p>`;
   else {
     const [r, beg, end, pub, limit] = e, left = daysBetween(TODAY, limit);
-    body = `<div class="what">${plaque(RISKS[r], 46)}<div><b>${RISKS[r].label}</b><br>du ${dateFr(beg)} au ${dateFr(end)}</div></div>
+    body = `<div class="what">${plaque(RISKS[r], 42)}<div><b>${RISKS[r].label}</b><br>du ${dateFr(beg)} au ${dateFr(end)}</div></div>
       <p>L’État a reconnu la catastrophe : arrêté publié au Journal officiel le <b>${dateFr(pub)}</b>.</p>
       <p class="${left >= 0 ? "due" : ""}">${left >= 0 ? `<b>Il reste ${left} jour${left > 1 ? "s" : ""}</b> pour déclarer vos dégâts à votre assurance, jusqu’au ${dateFr(limit)}.` : `Le délai pour déclarer à l’assurance est écoulé depuis le ${dateFr(limit)}.`}</p>`;
   }
@@ -1189,7 +1193,7 @@ function setRisk(next) {
 }
 function renderRisks() {
   const items = [[-1, "Tous les risques"], ...RISKS.map((r, id) => [id, r.short])];
-  $("risks").innerHTML = items.map(([id, name]) => `<button type="button" data-r="${id}" aria-pressed="${id === risk}">${id >= 0 ? plaque(RISKS[id], 24) : ""}${name}</button>`).join("");
+  $("risks").innerHTML = items.map(([id, name]) => `<button type="button" data-r="${id}" aria-pressed="${id === risk}">${id >= 0 ? plaque(RISKS[id], 33) : ""}${name}</button>`).join("");
   $("risks").querySelectorAll("button").forEach((b) => (b.onclick = () => setRisk(+b.dataset.r)));
   $("m-risk").innerHTML = items.map(([id, name]) => `<option value="${id}"${id === risk ? " selected" : ""}>${name}</option>`).join("");
 }
