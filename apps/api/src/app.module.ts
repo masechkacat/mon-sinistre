@@ -7,6 +7,7 @@ import { AllExceptionsFilter } from './common/http/all-exceptions.filter.js';
 import { TokenThrottlerGuard } from './common/http/token-throttler.guard.js';
 import { AuthModule } from './auth/auth.module.js';
 import { JwtAuthGuard } from './auth/passport/jwt-auth.guard.js';
+import { CarteModule } from './carte/carte.module.js';
 import { CommunesModule } from './communes/communes.module.js';
 import { validateEnv } from './config/env.validation.js';
 import { DeadlineRulesModule } from './deadline-rules/deadline-rules.module.js';
@@ -45,6 +46,7 @@ export const GLOBAL_RATE_LIMIT = { ttl: 60_000, limit: 100 } as const;
     JorfModule,
     SinistresModule,
     DossierModule,
+    CarteModule,
     RemindersModule,
   ],
   controllers: [HealthController],

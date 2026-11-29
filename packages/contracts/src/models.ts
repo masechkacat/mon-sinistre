@@ -293,6 +293,26 @@ export interface CommuneArretes {
   arretes: CommuneArrete[];
 }
 
+/**
+ * One commune the map marks — item of the `GET /carte` list, which holds
+ * every commune a RECONNU arrêté named inside the
+ * `COMMUNE_ARRETES_WINDOW_MONTHS` window. Counts per région and per
+ * département, both periods and the risk filter are derived from this list by
+ * the client, so they agree by construction.
+ */
+export interface CarteCommune {
+  codeInsee: string;
+  /** Categories the commune's arrêtés in the window classify to. Empty when
+   * the JO printed only wordings the classifier does not know yet: the
+   * commune is still marked, and no risk filter keeps it. */
+  risques: RisqueCatnat[];
+  /** Of those, the ones an arrêté still inside its déclaration deadline
+   * carries. */
+  risquesEnCours: RisqueCatnat[];
+  /** True while the déclaration deadline of at least one of them runs. */
+  enCours: boolean;
+}
+
 /** Body of `POST /sinistres` — the three parameters a dossier starts from. */
 export interface CreateSinistreInput {
   codeInsee: string;

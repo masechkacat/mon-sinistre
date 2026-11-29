@@ -1,23 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
-import {
-  ArreteEntryOutcome,
-  COMMUNE_ARRETES_WINDOW_MONTHS,
-} from '@mon-sinistre/contracts';
+import { ArreteEntryOutcome } from '@mon-sinistre/contracts';
 import type {
   CommuneArrete,
   CommuneArretes,
   DossierApercu,
 } from '@mon-sinistre/contracts';
 import { enumValue } from '../common/enum-value.js';
+import { arretesWindowStart } from 'src/common/time/arretes-window.js';
 import { todayInParis } from 'src/common/time/today-in-paris.js';
 import { requireActiveCommune } from 'src/communes/active-commune.js';
 import { codesMergedInto } from 'src/communes/codes-merged-into.js';
 import { DeadlineRuleService } from 'src/deadline-rules/deadline-rule.service.js';
-import {
-  dateToIsoDate,
-  isoDateToDate,
-  resolveDeadline,
-} from 'src/deadline-rules/resolve-deadline.js';
+import { dateToIsoDate } from 'src/deadline-rules/resolve-deadline.js';
 import { classifyRisques } from 'src/jorf/parse/classify-risques.js';
 import { PrismaService } from 'src/prisma/prisma.service.js';
 import type { CreateSinistreDto } from 'src/sinistres/dto/create-sinistre.dto.js';
@@ -75,13 +69,7 @@ export class DossierService {
     const entries = await this.prisma.arreteEntry.findMany({
       where: {
         codeInsee: { in: codes },
-        arrete: {
-          publishedAt: {
-            gte: isoDateToDate(
-              resolveDeadline(today, -COMMUNE_ARRETES_WINDOW_MONTHS, 'MONTHS'),
-            ),
-          },
-        },
+        arrete: { publishedAt: { gte: arretesWindowStart(today) } },
       },
       select: {
         id: true,
