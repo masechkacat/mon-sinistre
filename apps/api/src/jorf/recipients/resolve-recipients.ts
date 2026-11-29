@@ -30,14 +30,17 @@ const MAX_SUCCESSOR_HOPS = 50;
  * A cycle — malformed data, communes never merge into each other — is
  * reported as unresolved (`null`) rather than an arbitrary link in the loop,
  * so a caller's equality or set-membership check can't accidentally match.
- * Exported for `matchSinistres` (`src/sinistres/match-sinistres.ts`), which
- * resolves both an entry's and a sinistre's code through the same chain
- * (docs/research/sinistre-plan.md, "Привязка entry ↔ синистр").
+ * An `ArreteEntry.codeInsee` the referential matched to no commune is `null`
+ * in and `null` out — the same "nothing to mark" case — so the readers of
+ * those lines (`matchSinistres`, `CarteService`) pass the column straight in.
  */
 export function resolveCurrentCode(
-  codeInsee: string,
+  codeInsee: string | null,
   successorOf: ReadonlyMap<string, string>,
 ): string | null {
+  if (codeInsee === null) {
+    return null;
+  }
   const seen = new Set<string>([codeInsee]);
   let current = codeInsee;
   for (let hop = 0; hop < MAX_SUCCESSOR_HOPS; hop++) {

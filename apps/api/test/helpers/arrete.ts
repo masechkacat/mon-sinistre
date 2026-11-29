@@ -35,10 +35,11 @@ export function arreteData(overrides: Partial<{ nor: string }> = {}) {
 }
 
 /** Minimal `ArreteEntry` row for nesting under `arreteData()` via `entries.create`.
- * `codeInsee` is a parameter, not an override: omitted, it would build an entry
- * with no commune (`docs/research/data-model.md` § 4, `ArreteEntry`). */
+ * `codeInsee` is a parameter, not an override: a line with no commune —
+ * `null`, the unmatched case — has to be asked for out loud rather than
+ * fallen into (`docs/research/data-model.md` § 4, `ArreteEntry`). */
 export function arreteEntryData(
-  codeInsee: string,
+  codeInsee: string | null,
   overrides: Partial<{
     communeLabelRaw: string;
     departementRaw: string;

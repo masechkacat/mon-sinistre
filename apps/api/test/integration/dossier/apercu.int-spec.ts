@@ -2,10 +2,7 @@ import { describe, it, expect, beforeEach, beforeAll, afterAll } from 'vitest';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { toIsoDate } from '@mon-sinistre/contracts';
 import { todayInParis } from 'src/common/time/today-in-paris.js';
-import {
-  DECLARATION_ASSUREUR_CODE,
-  seedDeadlineRules,
-} from 'src/deadline-rules/deadline-rule.seed.js';
+import { seedDeadlineRules } from 'src/deadline-rules/deadline-rule.seed.js';
 import { resolveDeadline } from 'src/deadline-rules/resolve-deadline.js';
 import { fr } from 'src/i18n/fr.js';
 import { PrismaService } from 'src/prisma/prisma.service.js';
@@ -13,6 +10,7 @@ import { seedStepTemplates } from 'src/step-templates/step-template.seed.js';
 import { createIntTestApp } from 'test/helpers/app.js';
 import { arreteData, arreteEntryData } from 'test/helpers/arrete.js';
 import { commune } from 'test/helpers/commune.js';
+import { activeDeclarationRule } from 'test/helpers/deadline-rule.js';
 import { tomorrowInParis } from 'test/helpers/dates.js';
 import { countWrites } from 'test/helpers/write-counters.js';
 
@@ -128,12 +126,6 @@ describe('DossierController GET /dossier/apercu (integration)', () => {
     return step;
   }
 
-  async function declarationRule() {
-    return prisma.deadlineRule.findFirstOrThrow({
-      where: { code: DECLARATION_ASSUREUR_CODE },
-    });
-  }
-
   it('answers AVANT_ARRETE with no arrêté and no deadline when none covers the event, the publication-anchored steps standing without a date', async () => {
     const body = await apercuBody();
 
@@ -164,7 +156,7 @@ describe('DossierController GET /dossier/apercu (integration)', () => {
   });
 
   it('answers ARRETE_PUBLIE with the arrêté and the déclaration deadline dated off its publication, not off today', async () => {
-    const rule = await declarationRule();
+    const rule = await activeDeclarationRule(prisma);
     const arrete = await createEntry({ publishedAt: '2026-06-05' });
 
     const body = await apercuBody();

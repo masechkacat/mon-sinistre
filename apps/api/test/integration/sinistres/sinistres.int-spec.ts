@@ -6,7 +6,6 @@ import { resolveDeadline } from 'src/deadline-rules/resolve-deadline.js';
 import { fr } from 'src/i18n/fr.js';
 import { PrismaService } from 'src/prisma/prisma.service.js';
 import {
-  DECLARATION_ASSUREUR_CODE,
   INFORMATION_ASSUREUR_CODE,
   PROVISION_INDEMNITE_CODE,
   seedDeadlineRules,
@@ -15,6 +14,7 @@ import { seedStepTemplates } from 'src/step-templates/step-template.seed.js';
 import { createIntTestApp } from 'test/helpers/app.js';
 import { arreteData, arreteEntryData } from 'test/helpers/arrete.js';
 import { commune } from 'test/helpers/commune.js';
+import { activeDeclarationRule } from 'test/helpers/deadline-rule.js';
 import { tomorrowInParis } from 'test/helpers/dates.js';
 import {
   createUser,
@@ -373,9 +373,7 @@ describe('SinistresController (integration)', () => {
   it('answers each step with the days left to its date and the window of its rule', async () => {
     const email = await createUser(prisma);
     const headers = await bearerFor(email);
-    const rule = await prisma.deadlineRule.findFirstOrThrow({
-      where: { code: DECLARATION_ASSUREUR_CODE },
-    });
+    const rule = await activeDeclarationRule(prisma);
     const today = todayInParis();
     const created = await createSinistre(headers, today);
 

@@ -1,4 +1,16 @@
+import { DECLARATION_ASSUREUR_CODE } from 'src/deadline-rules/deadline-rule.seed.js';
 import type { StepAnchor } from 'src/generated/prisma/enums.js';
+import type { PrismaService } from 'src/prisma/prisma.service.js';
+
+/** The seeded `DECLARATION_ASSUREUR` row as the database holds it — every spec
+ * asserting a déclaration date reads its `duration`, `unit` and source off
+ * this instead of restating the seed's numbers. */
+export const activeDeclarationRule = (
+  prisma: Pick<PrismaService, 'deadlineRule'>,
+) =>
+  prisma.deadlineRule.findFirstOrThrow({
+    where: { code: DECLARATION_ASSUREUR_CODE },
+  });
 
 /** `DECLARATION_ASSUREUR`'s real seed values — the default every override in the test suite starts from, so a schema-only test doesn't have to restate them. */
 export function deadlineRuleData(

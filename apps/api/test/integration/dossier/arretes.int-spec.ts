@@ -17,10 +17,7 @@ import {
   type IsoDate,
 } from '@mon-sinistre/contracts';
 import { todayInParis } from 'src/common/time/today-in-paris.js';
-import {
-  DECLARATION_ASSUREUR_CODE,
-  seedDeadlineRules,
-} from 'src/deadline-rules/deadline-rule.seed.js';
+import { seedDeadlineRules } from 'src/deadline-rules/deadline-rule.seed.js';
 import {
   isoDateToDate,
   resolveDeadline,
@@ -31,6 +28,7 @@ import { daysBetween } from 'src/sinistres/step-status.js';
 import { createIntTestApp } from 'test/helpers/app.js';
 import { arreteData, arreteEntryData } from 'test/helpers/arrete.js';
 import { commune } from 'test/helpers/commune.js';
+import { activeDeclarationRule } from 'test/helpers/deadline-rule.js';
 import { countWrites } from 'test/helpers/write-counters.js';
 
 // GET /dossier/arretes, docs/plan/dossier-preliminaire.md, Фаза 2 (issue #253)
@@ -131,12 +129,6 @@ describe('DossierController GET /dossier/arretes (integration)', () => {
     return entry;
   }
 
-  async function declarationRule() {
-    return prisma.deadlineRule.findFirstOrThrow({
-      where: { code: DECLARATION_ASSUREUR_CODE },
-    });
-  }
-
   it('answers an empty list with the commune named when no arrêté covers it', async () => {
     const body = await arretesBody();
 
@@ -150,7 +142,7 @@ describe('DossierController GET /dossier/arretes (integration)', () => {
   });
 
   it('prints one RECONNU entry whole, with the déclaration deadline dated off its publication and the rule cited', async () => {
-    const rule = await declarationRule();
+    const rule = await activeDeclarationRule(prisma);
     const publishedAt = daysAgo(10);
     const arrete = await createEntry({ publishedAt });
 
@@ -182,7 +174,7 @@ describe('DossierController GET /dossier/arretes (integration)', () => {
   });
 
   it('orders two arrêtés of different risks by publication date, newest first, each with its own deadline', async () => {
-    const rule = await declarationRule();
+    const rule = await activeDeclarationRule(prisma);
     const older = daysAgo(40);
     const newer = daysAgo(5);
     await createEntry({ publishedAt: older, risque: 'Inondations' });

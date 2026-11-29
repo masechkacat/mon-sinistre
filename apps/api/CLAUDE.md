@@ -34,6 +34,7 @@ NestJS 12 на **Fastify**, не Express: плагины через `app.registe
 | HMAC-хеш адреса для счётчика               | `hashEmail` (`src/common/security/`)                                                             |
 | чтение-и-запись без строки для блокировки  | `withAdvisoryLock`, в открытой транзакции — `withAdvisoryLockIn` (`src/common/advisory-lock.ts`) |
 | резолв действующего `DeadlineRule`         | `DeadlineRuleService` (`src/deadline-rules/`)                                                    |
+| граница окна arrêtés коммуны               | `arretesWindowStart` (`src/common/time/`)                                                        |
 | описание ошибки в логе                     | `errorSummary`/`stackOf` (`src/common/`)                                                         |
 | изоляция шага фонового прогона             | `runGuarded` (`src/common/scheduled-cleanup.ts`)                                                 |
 | строки для пользователя                    | `src/i18n/fr.ts`                                                                                 |

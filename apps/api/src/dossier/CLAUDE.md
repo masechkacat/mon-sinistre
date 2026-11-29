@@ -12,8 +12,8 @@
   `legalStepDate`, `toDeclarationDeadline`) и `src/deadline-rules/`
   (`declarationRulesFor`), иначе публичный аперçу и созданный синистр
   разошлись бы в датах; коммуна и её предшественники — из `src/communes/`,
-  классификация риска — `classifyRisques` из `src/jorf/parse/`. Своё здесь
-  только чтение `ArreteEntry` за окно `COMMUNE_ARRETES_WINDOW_MONTHS` и
-  сборка ответа.
+  классификация риска — `classifyRisques` из `src/jorf/parse/`, граница окна
+  arrêtés — `arretesWindowStart` из `src/common/time/`. Своё здесь только
+  чтение `ArreteEntry` и сборка ответа.
 - `@Public()` стоит на классе: закрытых маршрутов здесь не появится —
   закрытый ресурс живёт в `src/sinistres/`.

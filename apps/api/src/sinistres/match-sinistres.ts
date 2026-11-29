@@ -91,10 +91,7 @@ export function matchSinistres(
   const resolvedEntries = entries
     .map((entry) => ({
       entry,
-      codeInsee:
-        entry.codeInsee === null
-          ? null
-          : resolveCurrentCode(entry.codeInsee, successorOf),
+      codeInsee: resolveCurrentCode(entry.codeInsee, successorOf),
       risques: classifyRisques(entry.risque),
     }))
     .filter(
