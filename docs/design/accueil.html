@@ -1192,7 +1192,13 @@ function setRisk(next) {
   if (selected >= 0) pick(selected);
 }
 function renderRisks() {
-  const items = [[-1, "Tous les risques"], ...RISKS.map((r, id) => [id, r.short])];
+  // Only the risks the period has something to show for: a chip that empties
+  // the map is noise. A chosen risk the new period no longer has falls back
+  // to all of them.
+  const present = new Set();
+  for (let i = 0; i < N; i++) if ((onlyNow ? ST[i] === 2 : ST[i] > 0) && riskOf(i) >= 0) present.add(riskOf(i));
+  if (risk >= 0 && !present.has(risk)) risk = -1;
+  const items = [[-1, "Tous les risques"], ...RISKS.map((r, id) => [id, r.short]).filter(([id]) => present.has(id))];
   $("risks").innerHTML = items.map(([id, name]) => `<button type="button" data-r="${id}" aria-pressed="${id === risk}">${id >= 0 ? plaque(RISKS[id], 33) : ""}${name}</button>`).join("");
   $("risks").querySelectorAll("button").forEach((b) => (b.onclick = () => setRisk(+b.dataset.r)));
   $("m-risk").innerHTML = items.map(([id, name]) => `<option value="${id}"${id === risk ? " selected" : ""}>${name}</option>`).join("");
@@ -1202,7 +1208,9 @@ function setPeriod(now) {
   $("p-12").setAttribute("aria-pressed", String(!now));
   $("p-now").setAttribute("aria-pressed", String(now));
   $("m-period").value = now ? "now" : "12";
+  renderRisks();
   render();
+  if (selected >= 0) pick(selected);
 }
 const followed = [];
 function follow(i) {
