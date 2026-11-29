@@ -99,6 +99,37 @@ export function sizeClass(population) {
 }
 
 /**
+ * The data of the mock-up docs/design/accueil.html on a rebuilt geometry: the
+ * geometry is replaced, and the invented arrêtés (`e`, with their state `s`)
+ * follow their commune by its code.
+ *
+ * @param {Record<string, any>} previous
+ * @param {{ points: Record<string, any>, names: string[], outlines: Record<string, any> }} geometry
+ */
+export function toMockup(previous, { points, names, outlines }) {
+  const { communes, departements, regions, towns } = points;
+  const before = new Map(previous.code.map((code, i) => [code, i]));
+  const kept = communes.code.map((code) => before.get(code));
+  return {
+    ...previous,
+    code: communes.code,
+    x: communes.x,
+    y: communes.y,
+    r: communes.departement.map((d) => departements[d].region),
+    d: communes.departement,
+    s: kept.map((i) => (i === undefined ? '0' : previous.s[i])).join(''),
+    z: communes.size,
+    top: towns.map((town) => town.commune),
+    n: names.join('|'),
+    e: kept.map((i) => (i === undefined ? -1 : previous.e[i])),
+    regs: regions.map(({ code, name }) => [code, name]),
+    deps: departements.map(({ code, name }) => [code, name]),
+    out: outlines.departements,
+    fr: outlines.country,
+  };
+}
+
+/**
  * Fails the build unless the contours cover exactly the communes the
  * referential lists for the same départements: a commune without a shape
  * could never be picked on the map, and a shape without a commune would open

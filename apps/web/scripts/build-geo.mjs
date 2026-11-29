@@ -25,6 +25,7 @@ import {
   centerOf,
   frameOf,
   sizeClass,
+  toMockup,
   toRings,
 } from './geo-paths.mjs';
 
@@ -55,6 +56,7 @@ const mapshaper = (args) =>
   });
 
 const COMMUNES_KEPT = '5%';
+const MOCKUP_DATA = 'window.ACCUEIL_DATA = ';
 /** How many of the most populated communes carry a name on the map. */
 const TOWNS = 1400;
 
@@ -203,7 +205,7 @@ const departements = mainland.map((d) => ({
 }));
 const departementIndex = new Map(departements.map((d, i) => [d.code, i]));
 
-write('points.json', {
+const points = {
   viewBox,
   regions,
   departements,
@@ -214,7 +216,8 @@ write('points.json', {
     (p) => departementIndex.get(p.dep),
   ),
   towns: toTowns(communes, TOWNS),
-});
+};
+write('points.json', points);
 
 const outlineOf = new Map(
   readFeatures(`${target}-departements.json`).map((feature) => [
@@ -222,12 +225,13 @@ const outlineOf = new Map(
     toRings(feature.geometry, toTenths),
   ]),
 );
-write('outlines.json', {
+const outlines = {
   country: readFeatures(`${target}-country.json`).flatMap((feature) =>
     toRings(feature.geometry, toTenths),
   ),
   departements: departements.map((d) => outlineOf.get(d.code)),
-});
+};
+write('outlines.json', outlines);
 for (const [departement, features] of Map.groupBy(
   communes,
   (feature) => feature.properties.dep,
@@ -310,7 +314,24 @@ write('manifest.json', {
   ),
   communes: codes.length,
 });
-const out = join(dirname(fileURLToPath(import.meta.url)), '../public/geo');
+const here = dirname(fileURLToPath(import.meta.url));
+const out = join(here, '../public/geo');
 rmSync(out, { recursive: true, force: true });
 cpSync(staged, out, { recursive: true });
+
+// The mock-up cannot fetch when opened from a file, so it carries its own
+// copy of the first screen.
+const mockup = join(here, '../../../docs/design/accueil-data.js');
+const [header, previous] = readFileSync(mockup, 'utf8').split(MOCKUP_DATA);
+const names = communes.map((feature) => feature.properties.nom);
+writeFileSync(
+  mockup,
+  `${header}${MOCKUP_DATA}${JSON.stringify(
+    toMockup(JSON.parse(previous.trim().slice(0, -1)), {
+      points,
+      names,
+      outlines,
+    }),
+  )};\n`,
+);
 console.log(`${codes.length} communes, ${listed.length} départements`);

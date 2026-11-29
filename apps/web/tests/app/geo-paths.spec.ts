@@ -7,6 +7,7 @@ import {
   centerOf,
   frameOf,
   sizeClass,
+  toMockup,
   toRings,
 } from '../../scripts/geo-paths.mjs';
 
@@ -111,4 +112,44 @@ test('a truncated answer, a commune without a contour, an unknown contour and a 
   expect(() =>
     assertSameCommunes(listed, [...listed.slice(1), listed[1]]),
   ).toThrow(/twice/);
+});
+
+test('the mock-up takes the rebuilt geometry, and an invented arrêté follows its commune by code', () => {
+  const previous = {
+    code: ['01001', '01002'],
+    x: [1, 2],
+    s: '02',
+    e: [-1, 4],
+    ev: [['kept']],
+  };
+  const rebuilt = toMockup(previous, {
+    points: {
+      regions: [{ code: '84', name: 'Auvergne-Rhône-Alpes' }],
+      departements: [{ code: '01', name: 'Ain', region: 0 }],
+      communes: {
+        code: ['01002', '01003'],
+        x: [20, 30],
+        y: [21, 31],
+        departement: [0, 0],
+        size: '35',
+      },
+      towns: [{ commune: 1, name: 'B' }],
+    },
+    names: ['A', 'B'],
+    outlines: { country: [[0, 0, 1, 1, 2, 0]], departements: [[]] },
+  });
+
+  expect(rebuilt).toMatchObject({
+    code: ['01002', '01003'],
+    x: [20, 30],
+    r: [0, 0],
+    s: '20',
+    e: [4, -1],
+    ev: [['kept']],
+    z: '35',
+    top: [1],
+    n: 'A|B',
+    deps: [['01', 'Ain']],
+    fr: [[0, 0, 1, 1, 2, 0]],
+  });
 });
